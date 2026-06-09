@@ -1,0 +1,101 @@
+"""Cloudflare Tunnel integration via the ``cloudflared`` CLI.
+
+Design: a single named tunnel (``devbox``) with one *wildcard* ingress rule
+(``*.<domain>`` → local Caddy). Public reachability needs no open ports. A
+*proxied* wildcard DNS record requires Cloudflare Enterprise, so instead each
+project gets its own proxied CNAME created with ``cloudflared tunnel route dns``
+(authenticated by the existing ``~/.cloudflared/cert.pem`` — no API token). The
+wildcard ingress means the tunnel itself never needs reconfiguring per project.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from .config import CADDY_HTTP_PORT, TUNNEL_NAME
+from .util import Result, run, which
+
+CLOUDFLARED_DIR = Path.home() / ".cloudflared"
+TUNNEL_CONFIG_PATH = CLOUDFLARED_DIR / "config.yml"
+
+
+def cloudflared_bin() -> str | None:
+    return which("cloudflared")
+
+
+def _cf(*args: str, **kw) -> Result:
+    bin = cloudflared_bin()
+    if not bin:
+        raise RuntimeError("cloudflared is not installed; run `devbox setup`")
+    return run([bin, *args], **kw)
+
+
+def list_tunnels() -> list[dict]:
+    if not cloudflared_bin():
+        return []
+    r = _cf("tunnel", "list", "--output", "json")
+    if not r.ok or not r.stdout.strip():
+        return []
+    try:
+        data = json.loads(r.stdout)
+    except json.JSONDecodeError:
+        return []
+    return data or []  # cloudflared emits JSON `null` when there are no tunnels
+
+
+def tunnel_uuid() -> str | None:
+    for t in list_tunnels():
+        if t.get("name") == TUNNEL_NAME:
+            return t.get("id")
+    return None
+
+
+def get_or_create_tunnel() -> str:
+    """Return the devbox tunnel's UUID, creating it if necessary."""
+    uuid = tunnel_uuid()
+    if uuid:
+        return uuid
+    r = _cf("tunnel", "create", TUNNEL_NAME, check=True)
+    uuid = tunnel_uuid()
+    if not uuid:
+        raise RuntimeError(f"created tunnel but could not find its UUID:\n{r.stdout}")
+    return uuid
+
+
+def credentials_file(uuid: str) -> Path:
+    return CLOUDFLARED_DIR / f"{uuid}.json"
+
+
+def write_tunnel_config(uuid: str, domain: str) -> bool:
+    """Write config.yml with a wildcard ingress to local Caddy. Returns changed."""
+    CLOUDFLARED_DIR.mkdir(parents=True, exist_ok=True)
+    content = (
+        f"tunnel: {uuid}\n"
+        f"credentials-file: {credentials_file(uuid)}\n"
+        "ingress:\n"
+        f'  - hostname: "*.{domain}"\n'
+        f"    service: http://localhost:{CADDY_HTTP_PORT}\n"
+        "  - service: http_status:404\n"
+    )
+    if TUNNEL_CONFIG_PATH.exists() and TUNNEL_CONFIG_PATH.read_text() == content:
+        return False
+    TUNNEL_CONFIG_PATH.write_text(content)
+    return True
+
+
+def route_dns(hostname: str) -> Result:
+    """Create a proxied CNAME for ``hostname`` → the devbox tunnel.
+
+    Idempotent in practice: if the record already points at this tunnel,
+    cloudflared treats it as success; a conflicting record surfaces as an error.
+    """
+    return _cf("tunnel", "route", "dns", TUNNEL_NAME, hostname)
+
+
+def route_dns_ok(result: Result) -> bool:
+    """True if the record now points at our tunnel (incl. 'already exists')."""
+    if result.ok:
+        return True
+    blob = (result.stdout + result.stderr).lower()
+    return "already" in blob and "exists" in blob
