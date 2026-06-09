@@ -5,3 +5,7 @@ __pycache__/
 dist/
 build/
 *.download
+
+# skills.sh lockfile (this repo IS a skill; it does not consume skills)
+skills-lock.json
+.agents/

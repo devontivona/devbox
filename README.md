@@ -50,3 +50,8 @@ npx skills add devontivona/devbox
 Linux with systemd, a Cloudflare-managed apex domain, and outbound HTTPS.
 `uv`, `caddy`, and `cloudflared` are installed automatically (no root needed;
 enabling boot-start linger may prompt for sudo once).
+
+## Development
+
+Working on devbox itself? See [AGENTS.md](AGENTS.md) for the architecture
+invariant, repo layout, conventions, and gotchas.
