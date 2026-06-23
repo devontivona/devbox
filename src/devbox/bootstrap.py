@@ -103,6 +103,19 @@ def setup(domain: str) -> None:
     tunnel.write_tunnel_config(uuid, domain)
     ok(f"wrote {tunnel.TUNNEL_CONFIG_PATH} (ingress *.{domain} → local Caddy)")
 
+    # One proxied wildcard CNAME covers every project, so `devbox add` never has
+    # to create a per-subdomain record — new project URLs resolve immediately.
+    res = tunnel.route_wildcard_dns(domain)
+    if tunnel.route_dns_ok(res):
+        ok(f"DNS → *.{domain} (proxied wildcard; subdomains resolve instantly)")
+    else:
+        warn(
+            f"could not create wildcard DNS for *.{domain}: "
+            f"{(res.stderr or res.stdout).strip()}\n"
+            "  Add a proxied CNAME *.<domain> → the devbox tunnel in Cloudflare, "
+            "or re-run `devbox setup` once DNS access is available."
+        )
+
     # Render an initial Caddyfile from whatever is already in the registry.
     reg = Registry.load()
     reg.domain = domain
@@ -164,6 +177,11 @@ def doctor(domain: str) -> bool:
     row("cloudflare authenticated", cloudflare_authenticated())
     row("tunnel exists", bool(tunnel.tunnel_uuid()), tunnel.tunnel_uuid() or "")
     row("tunnel config", tunnel.TUNNEL_CONFIG_PATH.exists(), str(tunnel.TUNNEL_CONFIG_PATH))
+    row(
+        "wildcard DNS",
+        tunnel.wildcard_dns_resolves(domain),
+        f"*.{domain} resolves",
+    )
     row("caddyfile", CADDYFILE_PATH.exists(), str(CADDYFILE_PATH))
     row("caddy daemon", systemd.is_active(CADDY_UNIT), systemd.active_state(CADDY_UNIT))
     row("tunnel daemon", systemd.is_active(TUNNEL_UNIT), systemd.active_state(TUNNEL_UNIT))

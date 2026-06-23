@@ -40,17 +40,23 @@ def _require_setup() -> None:
         raise typer.Exit(2)
 
 
-def _publish_dns(reg: Registry, project: Project) -> None:
-    host = project.hostname(reg.domain)
-    res = tunnel.route_dns(host)
+def _publish_dns(reg: Registry) -> None:
+    """Ensure the proxied wildcard ``*.<domain>`` CNAME exists.
+
+    A single wildcard covers every project, so adding one needs no per-subdomain
+    record and incurs no propagation wait — the new URL resolves immediately.
+    Creating it is idempotent, so this also self-heals installs that predate the
+    wildcard (e.g. set up before this was the default).
+    """
+    res = tunnel.route_wildcard_dns(reg.domain)
     if tunnel.route_dns_ok(res):
-        ok(f"DNS → {host}")
+        ok(f"DNS → *.{reg.domain} (wildcard)")
     else:
         warn(
-            f"could not create DNS record for {host}: "
+            f"could not ensure wildcard DNS for *.{reg.domain}: "
             f"{(res.stderr or res.stdout).strip()}\n"
-            "  The project is live locally; add the proxied CNAME in Cloudflare "
-            "or re-run once DNS access is available."
+            "  The project is live locally; add a proxied CNAME *.<domain> → the "
+            "devbox tunnel in Cloudflare, or re-run once DNS access is available."
         )
 
 
@@ -135,7 +141,7 @@ def add(
             ok(f"detected port {detected}")
         reconcile(reg)  # render upstream + reload caddy
 
-    _publish_dns(reg, project)
+    _publish_dns(reg)
     ok(f"published {project.url(reg.domain)}")
 
 

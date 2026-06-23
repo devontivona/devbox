@@ -13,7 +13,10 @@ Internet
 
 - **Cloudflare Tunnel** provides public reachability with no open ports and TLS
   at the edge. One wildcard ingress rule routes every `*.<domain>` host to local
-  Caddy, so adding a project never touches the tunnel.
+  Caddy, so adding a project never touches the tunnel. DNS is a single proxied
+  wildcard CNAME `*.<domain>` → the tunnel (created once at `setup`), so adding a
+  project creates no per-subdomain record and its URL resolves immediately — no
+  DNS propagation wait.
 - **Caddy** is the local router. It listens on plain HTTP `:8080` (TLS is already
   handled upstream) and, per Host header, either serves a static directory or
   reverse-proxies to a project's local port. `caddy reload` applies changes with

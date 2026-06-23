@@ -39,10 +39,21 @@ sudo loginctl enable-linger "$USER"
 
 ## DNS model
 
-A *proxied* wildcard record requires Cloudflare Enterprise, so each `devbox add`
-creates a per-subdomain proxied CNAME via `cloudflared tunnel route dns`
-(authenticated by `cert.pem`, no API token). The tunnel's wildcard *ingress*
-means the tunnel never needs reconfiguring when you add projects.
+`devbox setup` creates a single *proxied* wildcard CNAME `*.<domain>` → the
+tunnel via `cloudflared tunnel route dns` (authenticated by `cert.pem`, no API
+token). Cloudflare opened proxied wildcard records to all plans in Oct 2025, so
+this no longer needs Enterprise.
+
+Because that one record already covers every subdomain, `devbox add` creates
+**no** per-project DNS record — a new project's URL resolves immediately, with
+no per-subdomain DNS propagation wait. (`devbox add` re-asserts the wildcard
+idempotently, so installs created before this was the default self-heal on the
+next add.) The tunnel's wildcard *ingress* likewise means the tunnel never needs
+reconfiguring when you add projects.
+
+`devbox doctor` includes a `wildcard DNS` row that confirms an arbitrary
+subdomain resolves. If it ever reads FAIL, re-run `devbox setup` (or add the
+proxied `*.<domain>` CNAME in the Cloudflare dashboard).
 
 ## Verifying
 

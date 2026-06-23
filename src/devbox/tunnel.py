@@ -1,11 +1,16 @@
 """Cloudflare Tunnel integration via the ``cloudflared`` CLI.
 
 Design: a single named tunnel (``devbox``) with one *wildcard* ingress rule
-(``*.<domain>`` → local Caddy). Public reachability needs no open ports. A
-*proxied* wildcard DNS record requires Cloudflare Enterprise, so instead each
-project gets its own proxied CNAME created with ``cloudflared tunnel route dns``
-(authenticated by the existing ``~/.cloudflared/cert.pem`` — no API token). The
-wildcard ingress means the tunnel itself never needs reconfiguring per project.
+(``*.<domain>`` → local Caddy). Public reachability needs no open ports.
+
+DNS is also a single *proxied* wildcard CNAME ``*.<domain>`` → the tunnel,
+created once via ``cloudflared tunnel route dns`` (authenticated by the existing
+``~/.cloudflared/cert.pem`` — no API token). Cloudflare opened proxied wildcard
+records to all plans in Oct 2025, so this no longer needs Enterprise. Because
+the record already covers every subdomain, ``devbox add`` creates **no**
+per-project DNS record and a new project's URL resolves immediately — there is
+no per-subdomain propagation wait. The wildcard ingress likewise means the
+tunnel itself never needs reconfiguring per project.
 """
 
 from __future__ import annotations
@@ -84,13 +89,20 @@ def write_tunnel_config(uuid: str, domain: str) -> bool:
     return True
 
 
-def route_dns(hostname: str) -> Result:
-    """Create a proxied CNAME for ``hostname`` → the devbox tunnel.
+# A subdomain that no project will ever use, for probing whether the wildcard
+# DNS record is live (any label resolves once ``*.<domain>`` exists).
+WILDCARD_PROBE = "devbox-wildcard-probe"
 
-    Idempotent in practice: if the record already points at this tunnel,
-    cloudflared treats it as success; a conflicting record surfaces as an error.
+
+def route_wildcard_dns(domain: str) -> Result:
+    """Create the single proxied wildcard CNAME ``*.<domain>`` → the devbox tunnel.
+
+    One record covers every project subdomain, so ``devbox add`` never creates
+    (or waits on the propagation of) a per-subdomain record. Idempotent: if the
+    wildcard already points at this tunnel, cloudflared treats it as success; a
+    conflicting record surfaces as an error.
     """
-    return _cf("tunnel", "route", "dns", TUNNEL_NAME, hostname)
+    return _cf("tunnel", "route", "dns", TUNNEL_NAME, f"*.{domain}")
 
 
 def route_dns_ok(result: Result) -> bool:
@@ -99,3 +111,14 @@ def route_dns_ok(result: Result) -> bool:
         return True
     blob = (result.stdout + result.stderr).lower()
     return "already" in blob and "exists" in blob
+
+
+def wildcard_dns_resolves(domain: str) -> bool:
+    """Best-effort: does an arbitrary subdomain resolve? (i.e. is the wildcard live)."""
+    import socket
+
+    try:
+        socket.getaddrinfo(f"{WILDCARD_PROBE}.{domain}", 443)
+        return True
+    except OSError:
+        return False
