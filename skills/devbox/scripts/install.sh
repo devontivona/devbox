@@ -13,13 +13,24 @@ if ! command -v uv >/dev/null 2>&1; then
   curl -LsSf https://astral.sh/uv/install.sh | sh
 fi
 
-# Prefer installing from this checkout (the repo ships SKILL.md + the CLI
-# together); fall back to GitHub if run outside a checkout.
+# This script ships *inside the skill* (skills/devbox/scripts/), so when it runs
+# from an installed skill there is no repo around it — install from GitHub. When
+# a developer runs it from a full checkout, walk up to find the repo's
+# pyproject.toml and install that local copy instead.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+find_repo() {
+  local dir="$SCRIPT_DIR"
+  for _ in 1 2 3 4 5; do
+    if [ -f "$dir/pyproject.toml" ] && grep -q '^name = "devbox"' "$dir/pyproject.toml" 2>/dev/null; then
+      printf '%s' "$dir"; return 0
+    fi
+    dir="$(dirname "$dir")"
+  done
+  return 1
+}
 
-if [ -f "$REPO_DIR/pyproject.toml" ]; then
-  echo "Installing devbox from $REPO_DIR …"
+if REPO_DIR="$(find_repo)"; then
+  echo "Installing devbox from local checkout: $REPO_DIR …"
   uv tool install --force "$REPO_DIR"
 else
   echo "Installing devbox from GitHub …"

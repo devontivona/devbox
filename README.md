@@ -7,15 +7,40 @@ static serving) + **systemd user services** (process lifecycle, boot start).
 
 A project's **name is its subdomain** — `leo` → `https://leo.waywardlane.com`.
 
-## Install
+## First-time setup (agent-forward)
+
+devbox is built to be driven by a coding agent (Claude Code, etc.). Setup has
+three layers — install the skill, let the agent install the CLI, then do the
+one-time host bootstrap yourself:
+
+**1. Install the skill** — gives your agent the knowledge (and the bundled
+installer):
 
 ```bash
-bash scripts/install.sh   # installs the `devbox` CLI via uv
-devbox setup              # one-time host bootstrap (binaries, tunnel, daemons)
+npx skills add devontivona/devbox
 ```
 
-`devbox setup` needs your apex domain on a Cloudflare account; authorize once
-with `cloudflared tunnel login`. See [references/setup.md](references/setup.md).
+**2. Ask the agent to install the CLI.** In your agent, say something like
+*"install the devbox CLI"*. The skill ships a bundled installer the agent runs
+for you — it installs `uv` if needed, then the `devbox` command:
+
+```bash
+bash skills/devbox/scripts/install.sh   # what the agent runs; safe + idempotent
+```
+
+**3. Do the one-time host bootstrap (you, not the agent).** This authorizes
+Cloudflare and creates the tunnel/daemons — it needs a browser login, your apex
+domain, and possibly one sudo prompt, so it's a deliberate human step:
+
+```bash
+cloudflared tunnel login                 # authorize your Cloudflare zone
+devbox setup --domain your-domain.com    # binaries, tunnel, daemons, boot-start
+devbox doctor                            # verify everything is green
+```
+
+See [skills/devbox/references/setup.md](skills/devbox/references/setup.md) for
+prerequisites and what `setup` does. After this, just ask the agent to run,
+host, or share a project — it will use `devbox` automatically.
 
 ## Use
 
@@ -32,18 +57,21 @@ devbox logs leo -f          # follow logs
 devbox doctor               # health check
 ```
 
-Full reference: [references/commands.md](references/commands.md).
-Design: [references/architecture.md](references/architecture.md).
+Full reference: [skills/devbox/references/commands.md](skills/devbox/references/commands.md).
+Design: [skills/devbox/references/architecture.md](skills/devbox/references/architecture.md).
 
-## As an agent skill
+## How it's packaged
 
-This repo is also a Claude/agent **skill** (`SKILL.md` at the root): it teaches
-agents to use `devbox` instead of launching raw dev servers, and to run
-`devbox url` to discover whether a project is already published.
+One repo, two artifacts:
 
-```bash
-npx skills add devontivona/devbox
-```
+- **The agent skill** lives in [`skills/devbox/`](skills/devbox/) (`SKILL.md` +
+  `references/` + the bundled `scripts/install.sh`) and is distributed with
+  `npx skills add devontivona/devbox`. It teaches agents to use `devbox` instead
+  of launching raw dev servers, and to run `devbox url` to check whether a
+  project is already published.
+- **The CLI** is the Python package at the repo root (`src/devbox`, installed
+  via `uv tool install git+https://github.com/devontivona/devbox`). The skill's
+  installer bootstraps it for you.
 
 ## Requirements
 

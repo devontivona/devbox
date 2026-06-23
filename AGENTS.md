@@ -19,8 +19,8 @@ over three things on one Linux box:
 - **systemd user services** — the two daemons plus one `devbox@<name>` instance
   per command project; `loginctl enable-linger` makes them start at boot.
 
-Read `references/architecture.md` for the full picture before making structural
-changes.
+Read `skills/devbox/references/architecture.md` for the full picture before
+making structural changes.
 
 ## The one invariant
 
@@ -39,12 +39,13 @@ commands because they know exactly which project changed.
 ## Repo layout
 
 ```
-SKILL.md            # skill for agents USING devbox elsewhere (repo root → npx skills add)
 README.md           # human-facing overview
 AGENTS.md           # this file
 pyproject.toml      # Typer + Rich; entry point: devbox = devbox.cli:app
-scripts/install.sh  # installs uv, then `uv tool install` this repo
-references/          # progressive-disclosure docs for the skill
+skills/devbox/       # the agent skill (its own dir so `npx skills add` ships it whole)
+  SKILL.md          # skill for agents USING devbox elsewhere
+  references/        # progressive-disclosure docs for the skill
+  scripts/install.sh # installs uv, then `uv tool install` the CLI (from GitHub, or a local checkout if found)
 src/devbox/
   cli.py            # Typer app — all subcommands; the only user interface
   config.py         # paths, constants, Project model, Registry (load/save/lookup)
@@ -56,6 +57,13 @@ src/devbox/
   bootstrap.py      # `devbox setup` (install/bootstrap) and `devbox doctor`
   util.py           # Rich console + subprocess wrappers + binary discovery
 ```
+
+**Why the skill is in its own subdirectory:** `npx skills` only bundles a
+skill's supporting files (`references/`, `scripts/`) when its `SKILL.md` lives in
+its own directory. A `SKILL.md` at the repo root is treated as a *single-file*
+skill — only `SKILL.md` ships — because the installer won't sweep an entire repo
+(src, configs) into the skills dir. So `SKILL.md` stays under `skills/devbox/`,
+separate from the CLI package at the root.
 
 ## Conventions
 
@@ -82,8 +90,8 @@ src/devbox/
 Install editable so edits take effect immediately:
 
 ```bash
-bash scripts/install.sh            # first time (installs uv + devbox)
-uv tool install --editable . --force   # re-link to this checkout
+bash skills/devbox/scripts/install.sh   # first time (installs uv + devbox; finds this checkout)
+uv tool install --editable . --force    # re-link to this checkout
 ```
 
 There is **no automated test suite yet.** Logic that doesn't touch the system
@@ -126,10 +134,13 @@ journalctl --user-unit devbox-tunnel.service -n 100
 
 ## Distribution
 
-The repo doubles as the package and the skill:
+The repo holds both the package and the skill:
 
-- CLI: `uv tool install git+https://github.com/devontivona/devbox`
-- Skill: `npx skills add devontivona/devbox` (SKILL.md must stay at the repo root).
+- CLI: `uv tool install git+https://github.com/devontivona/devbox` (root `pyproject.toml`).
+- Skill: `npx skills add devontivona/devbox` — discovers `skills/devbox/SKILL.md`
+  and ships that whole folder (SKILL.md + references + scripts). Keep the skill's
+  `SKILL.md` under `skills/devbox/`, **not** the repo root (see "Repo layout").
 
-Keep `scripts/install.sh`, `README.md`, and `SKILL.md` in sync with the actual
-GitHub owner/repo (`devontivona/devbox`).
+Keep `skills/devbox/scripts/install.sh`, `README.md`, and `skills/devbox/SKILL.md`
+in sync with the actual GitHub owner/repo (`devontivona/devbox`). The installer
+hardcodes the GitHub URL for the shipped-skill case; update it if the repo moves.

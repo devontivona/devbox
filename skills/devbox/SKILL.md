@@ -2,7 +2,7 @@
 name: devbox
 description: Use whenever running, testing, hosting, serving, or sharing a local dev project, starting a dev server, or exposing a project at a public URL, and for checking a project's URL or managing the devbox daemon. Always prefer the devbox CLI over running a raw dev server (npm run dev, vite, python -m http.server, next dev, etc.) or an ad-hoc static server when a project should run, be tested, or be reachable.
 metadata:
-  updatedAt: "2026-06-09"
+  updatedAt: "2026-06-23"
 ---
 
 # devbox
@@ -120,14 +120,18 @@ devbox rm <name>            # unpublish and remove
 devbox doctor               # checks binaries, daemons, tunnel, linger, projects
 ```
 
-If `devbox` is not installed, run the bundled installer once:
+If `devbox` is not installed, run the bundled installer once — it lives in this
+skill's directory (`scripts/install.sh`, alongside this `SKILL.md`) and installs
+the CLI via uv, no repo checkout needed:
 
 ```bash
-bash scripts/install.sh
+bash <this-skill-dir>/scripts/install.sh
 ```
 
-If `devbox doctor` reports the host isn't set up, run the one-time bootstrap
-(`devbox setup`) — see [references/setup.md](references/setup.md).
+If `devbox doctor` reports the host isn't set up, that's the one-time host
+bootstrap — it needs the user (Cloudflare login, domain, possibly sudo), so
+hand it back to them rather than running it unattended. See
+[references/setup.md](references/setup.md).
 
 ## More
 
